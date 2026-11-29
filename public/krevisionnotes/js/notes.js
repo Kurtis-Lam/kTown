@@ -10,7 +10,7 @@ IB.page = function () {
   if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) sideOpen = false;
   // Sidebar units are an accordion: only one unit is expanded at a time.
   let openUnit = null;
-  const unitOfTopic = (sid, tid) => { const t = tid && IB.subjects[sid] && IB.subjects[sid].topics.find((x) => x.id === tid); return t ? t.unit : null; };
+  const unitOfTopic = (sid, tid) => { const t = tid && IB.subjects[sid] && IB.subjects[sid].noteTopics.find((x) => x.id === tid); return t ? t.unit : null; };
   openUnit = unitOfTopic(subjectId, topicId);
 
   const go = (sid, tid) => {
@@ -36,7 +36,7 @@ IB.page = function () {
       <div class="stripe"></div>
       <div class="body">
         <div class="sc-top"><span class="sc-mono">${IB.subjectIcon(x.id, 28)}</span><span class="pill">${IB.levelOf(x.id)}</span></div>
-        <div class="subject-card-copy"><h3>${IB.esc(x.baseName)}</h3><span class="subject-topic-count">${x.topics.length} topics</span></div>
+        <div class="subject-card-copy"><h3>${IB.esc(x.baseName)}</h3><span class="subject-topic-count">${x.noteTopics.length} ${x.id === "chia" ? "個主題" : "topics"}</span></div>
         <span class="subject-card-open">Open notes <span aria-hidden="true">→</span></span>
       </div></a>`;
     app.innerHTML = `<section class="notes-welcome" data-reveal>
@@ -59,7 +59,17 @@ IB.page = function () {
   const isZh = () => subjectId === "chia";
   const plain = (h) => String(h || "").replace(/<[^>]+>/g, " ").toLowerCase();
   const textCache = {};
-  const topicText = (t) => textCache[t.id] || (textCache[t.id] = plain([t.code, t.title, t.summary, ...(t.concepts || []).map((c) => (c.g || "") + " " + c.h + " " + c.b), ...(t.terms || []).map((x) => x.join(" "))].join(" ")));
+  const kpText = (k) => (typeof k === "string" ? k : k.t);
+  const fText = (f) => (typeof f === "string" ? f : [f.n, f.f, f.w].join(" "));
+  const topicText = (t) => textCache[t.id] || (textCache[t.id] = plain([t.code, t.title, t.summary,
+    ...(t.keypoints || []).map(kpText),
+    ...(t.formulas || []).map(fText),
+    ...(t.concepts || []).map((c) => (c.g || "") + " " + c.h + " " + c.b),
+    ...(t.proofs || []).map((p) => p.h + " " + p.b),
+    ...(t.figures || []).map((f) => (f.title || "") + " " + (f.cap || "")),
+    ...(t.practice || []).map((p) => p.q),
+    ...(t.methods || []), ...(t.traps || []), ...(t.tips || []),
+    ...(t.terms || []).map((x) => x.join(" "))].join(" ")));
   const topicMatches = (t) => !query || topicText(t).indexOf(query) !== -1;
   function applySearch() {
     const root = IB.qs("#content");
@@ -93,10 +103,13 @@ IB.page = function () {
           <div class="dsearch"><input id="nsearch" type="search" placeholder="${zh ? "搜尋筆記…" : "Search notes…"}" autocomplete="off" aria-label="${zh ? "搜尋筆記" : "Search notes"}"></div>
         </div>
       </header>
-      <div class="notes-layout"><aside class="side" id="side" aria-label="Topic navigation"></aside><section id="content" aria-live="polite"></section></div>`;
+      <div class="notes-layout"><aside class="side" id="side" aria-label="Topic navigation"></aside><section id="content" aria-live="polite"></section></div>
+      <button type="button" class="side-fab no-print" id="sideFab" aria-controls="side">☷ ${zh ? "主題" : "Topics"}</button>`;
     query = "";
     IB.qs("#allSubjects").onclick = (e) => { e.preventDefault(); go(null); };
     IB.qs("#sideShow").onclick = () => setSide(true);
+    IB.qs("#sideFab").onclick = () => setSide(true);
+    IB.qs(".notes-layout").addEventListener("click", (e) => { if (e.target === e.currentTarget && e.currentTarget.classList.contains("mobile-side-open")) setSide(false); });
     let searchTimer = 0;
     IB.qs("#nsearch").addEventListener("input", (e) => {
       const v = e.target.value.trim().toLowerCase();
@@ -118,13 +131,15 @@ IB.page = function () {
     lay.classList.toggle("mobile-side-open", !!(narrow && sideOpen));
     const b = IB.qs("#sideShow");
     if (b) { b.hidden = sideOpen; b.setAttribute("aria-expanded", String(sideOpen)); }
+    const fab = IB.qs("#sideFab");
+    if (fab) fab.hidden = sideOpen;
   }
 
   function renderSide(s) {
-    const active = s.topics.find((x) => x.id === topicId);
+    const active = s.noteTopics.find((x) => x.id === topicId);
     const units = [];
-    s.topics.filter(topicMatches).forEach((t) => { let u = units[units.length - 1]; if (!u || u.name !== t.unit) units.push((u = { name: t.unit, items: [], paper: t.paper || null })); u.items.push(t); });
-    const anyPaper = s.topics.some((t) => t.paper);
+    s.noteTopics.filter(topicMatches).forEach((t) => { let u = units[units.length - 1]; if (!u || u.name !== t.unit) units.push((u = { name: t.unit, items: [], paper: t.paper || null })); u.items.push(t); });
+    const anyPaper = s.noteTopics.some((t) => t.paper);
     const coreLabel = isZh() ? "CORE · 通用基礎" : "CORE";
     let side = `<div class="side-top"><a href="#" data-t="" class="btn small side-overview">${IB.esc(s.name)} overview</a>
       <button type="button" class="btn small side-collapse" id="sideHide" title="Collapse topics panel" aria-label="Collapse topics panel">«</button></div>`;
@@ -136,7 +151,7 @@ IB.page = function () {
       const has = !!active && active.unit === u.name;
       side += `<div class="unit ${shut ? "shut" : ""} ${has ? "has-active" : ""}" data-u="${i}">
         <button type="button" class="unit-head" aria-expanded="${!shut}"><span class="chev" aria-hidden="true">▾</span><span>${IB.esc(u.name)}</span><span class="unit-n">${u.items.length}</span></button>
-        <div class="unit-body"><ul class="topic-list">${u.items.map((t) => `<li><a href="#" data-t="${t.id}" class="${t.id === topicId ? "active" : ""}"${t.id === topicId ? ' aria-current="page"' : ""}><span class="code">${IB.esc(t.code)}</span><span>${IB.esc(t.title)}${t.hl ? ' <span class="ahl-badge">AHL</span>' : ""}</span></a></li>`).join("")}</ul></div>
+        <div class="unit-body"><ul class="topic-list">${u.items.map((t) => `<li><a href="#" data-t="${t.id}" class="${t.id === topicId ? "active" : ""}"${t.id === topicId ? ' aria-current="page"' : ""}><span class="code">${IB.esc(t.code)}</span><span>${IB.esc(t.title)}${t.hl ? ' <span class="ahl-badge">HL</span>' : ""}</span></a></li>`).join("")}</ul></div>
       </div>`;
     });
     const el = IB.qs("#side");
@@ -169,10 +184,15 @@ IB.page = function () {
     applySide();
     renderSide(s);
 
-    const t = topicId ? s.topics.find((x) => x.id === topicId) : null;
+    const t = topicId ? s.noteTopics.find((x) => x.id === topicId) : null;
     const hidden = !t && topicId ? s.allTopics.find((x) => x.id === topicId) : null;
+    if (hidden && hidden.notesHidden) {
+      IB.qs("#content").innerHTML = `<div class="card" data-reveal style="text-align:center;padding:40px 24px"><h2 style="margin:0 0 .3em">${isZh() ? "這一頁已併入其他頁面" : "This page has been merged"}</h2><p class="muted">${isZh() ? "內容已整理到其他主題頁中。" : "Its notes now live inside the other topic pages."}</p><a class="btn primary" href="#" id="toOverview">${isZh() ? "返回主題列表" : "Back to the topic list"}</a></div>`;
+      IB.qs("#toOverview").onclick = (e) => { e.preventDefault(); go(s.id); };
+      return;
+    }
     if (hidden) {
-      IB.qs("#content").innerHTML = `<div class="card" data-reveal style="text-align:center;padding:40px 24px"><span class="ahl-badge">AHL</span><h2 style="margin:.6em 0 .2em">${IB.esc(hidden.code)} ${IB.esc(hidden.title)}</h2><p class="muted">Higher level only.</p>${IB.levelSwitch(s.id, { action: true })}</div>`;
+      IB.qs("#content").innerHTML = `<div class="card" data-reveal style="text-align:center;padding:40px 24px"><span class="ahl-badge">HL</span><h2 style="margin:.6em 0 .2em">${IB.esc(hidden.code)} ${IB.esc(hidden.title)}</h2><p class="muted">${isZh() ? "僅適用於高級程度（HL）。" : "Higher level only."}</p>${IB.levelSwitch(s.id, { action: true })}</div>`;
       return;
     }
     t ? renderTopic(s, t) : renderOverview(s);
@@ -185,8 +205,8 @@ IB.page = function () {
   function overviewTopic(s) {
     return {
       id: `${s.id}-overview`, subject: s.id, code: "OV", unit: "Overview",
-      title: `${s.baseName} overview`, summary: `${s.topics.length} topics in ${s.baseName}. ${s.guide}`,
-      concepts: [{ h: "Course structure", b: `<p>This overview covers ${IB.esc(s.topics.length)} topics. The selected topics can be included in the same download.</p><ol>${s.topics.map((t) => `<li><strong>${IB.esc(t.code)} — ${IB.esc(t.title)}</strong> <span class="muted">(${IB.esc(t.unit)})</span></li>`).join("")}</ol>` }],
+      title: `${s.baseName} overview`, summary: `${s.noteTopics.length} topics in ${s.baseName}. ${s.guide}`,
+      concepts: [{ h: "Course structure", b: `<p>This overview covers ${IB.esc(s.noteTopics.length)} topics. The selected topics can be included in the same download.</p><ol>${s.noteTopics.map((t) => `<li><strong>${IB.esc(t.code)} — ${IB.esc(t.title)}</strong> <span class="muted">(${IB.esc(t.unit)})</span></li>`).join("")}</ol>` }],
       formulas: [], terms: [], methods: [], traps: [], examples: [], tips: [], questions: [], diagrams: [], skills: []
     };
   }
@@ -195,7 +215,7 @@ IB.page = function () {
     const existing = IB.qs("#notesDownloadPicker");
     if (existing) existing.remove();
     const groups = [];
-    s.topics.forEach((t) => {
+    s.noteTopics.forEach((t) => {
       let group = groups[groups.length - 1];
       if (!group || group.name !== t.unit) groups.push((group = { name: t.unit, items: [] }));
       group.items.push(t);
@@ -245,7 +265,7 @@ IB.page = function () {
       const btn = e.currentTarget;
       const includeOverview = IB.qs("#downloadOverview", modal).checked;
       const format = IB.qs("#downloadFormat", modal).value;
-      const picked = topicBoxes().filter((x) => x.checked).map((x) => s.topics.find((t) => t.id === x.dataset.downloadTopic)).filter(Boolean);
+      const picked = topicBoxes().filter((x) => x.checked).map((x) => s.noteTopics.find((t) => t.id === x.dataset.downloadTopic)).filter(Boolean);
       if (!includeOverview && !picked.length) return IB.toast("Select the overview or at least one subtopic.");
       btn.disabled = true;
       btn.textContent = "Preparing…";
@@ -254,7 +274,7 @@ IB.page = function () {
           const selected = (includeOverview ? [overviewTopic(s)] : []).concat(picked);
           await IB.pdfNotes({ subject: s.id, topics: selected, title: picked.length ? `${s.baseName} selected notes` : `${s.baseName} overview` });
         } else {
-          const overviewHtml = includeOverview ? `<h1>${IB.esc(s.name)} overview</h1><p>${IB.esc(s.guide)}</p><h2>Topic index</h2><ol>${s.topics.map((t) => `<li>${IB.esc(t.code)} — ${IB.esc(t.title)} <span class="muted">(${IB.esc(t.unit)})</span></li>`).join("")}</ol>` : "";
+          const overviewHtml = includeOverview ? `<h1>${IB.esc(s.name)} overview</h1><p>${IB.esc(s.guide)}</p><h2>Topic index</h2><ol>${s.noteTopics.map((t) => `<li>${IB.esc(t.code)} — ${IB.esc(t.title)} <span class="muted">(${IB.esc(t.unit)})</span></li>`).join("")}</ol>` : "";
           const topicsHtml = picked.map((t) => IB.topicHtml(t)).join('<div class="page-break"></div>');
           const subjectFile = s.baseShort.replace(/[^\w-]+/g, "-");
           const file = `IB-${subjectFile}-${picked.length ? "selected-notes" : "overview"}.html`;
@@ -269,15 +289,38 @@ IB.page = function () {
     };
   }
 
+  async function exportPdf(btn, s, topics, title, withOverview) {
+    if (!IB.pdfNotes) { IB.toast(isZh() ? "此頁面不支援 PDF 下載。" : "PDF export is not available."); return; }
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add("is-busy");
+    btn.textContent = isZh() ? "正在製作 PDF…" : "Preparing PDF…";
+    const bar = IB.el(`<div class="pdf-progress no-print" role="status" aria-live="polite"><span class="msg"></span><span class="bar"><i></i></span></div>`);
+    document.body.appendChild(bar);
+    const msg = IB.qs(".msg", bar), fill = IB.qs("i", bar);
+    const onProgress = (frac, text) => { fill.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%"; if (text) msg.textContent = text; };
+    onProgress(0, isZh() ? "準備中…" : "Preparing…");
+    try {
+      await IB.pdfNotes({ subject: s.id, topics: (withOverview ? [overviewTopic(s)] : []).concat(topics), title, onProgress });
+    } catch (err) {
+      IB.toast(err && err.message ? err.message : (isZh() ? "無法製作 PDF。" : "The PDF could not be prepared."));
+    } finally {
+      bar.remove();
+      btn.disabled = false;
+      btn.classList.remove("is-busy");
+      btn.textContent = label;
+    }
+  }
+
   function renderOverview(s) {
     const c = IB.qs("#content");
     let unit = "", n = 0;
-    const topicCards = s.topics.map((t) => {
+    const topicCards = s.noteTopics.map((t) => {
       n++;
       const head = t.unit !== unit ? ((unit = t.unit), `<div class="unit-label">${IB.esc(t.unit)}</div>`) : "";
       return `${head}<a href="#" data-t="${t.id}" class="topic-card" data-reveal style="--c:${s.color}">
         <span class="topic-num">${String(n).padStart(2, "0")}</span>
-        <span class="topic-card-body"><span class="mono small muted">${IB.esc(t.code)}</span><strong>${IB.esc(t.title)}${t.hl ? ' <span class="ahl-badge">AHL</span>' : ""}</strong><span class="small muted">${t.summary}</span></span>
+        <span class="topic-card-body"><span class="mono small muted">${IB.esc(t.code)}</span><strong>${IB.esc(t.title)}${t.hl ? ' <span class="ahl-badge">HL</span>' : ""}</strong><span class="small muted">${t.summary}</span></span>
         <span class="topic-card-arrow" aria-hidden="true">→</span>
       </a>`;
     }).join("");
@@ -285,43 +328,46 @@ IB.page = function () {
     c.innerHTML = `<section class="subject-hero" style="--c:${s.color}" data-reveal>
       <div class="subject-hero-top"><span class="eyebrow">${IB.esc(s.guide || "Subject notes")}</span><div class="btn-row level-actions"><span class="lv-badge on-dark">${IB.levelOf(s.id)}</span>${IB.levelSwitch(s.id, { action: true })}</div></div>
       <h1>${IB.esc(s.baseName)}</h1>
-      <p class="subject-hero-description">Browse ${s.topics.length} topic notes, arranged by unit.</p>
-      <div class="btn-row no-print"><button class="btn mark" id="downloadNotes" type="button">Download notes</button></div>
+      <p class="subject-hero-description">${isZh() ? `共 ${s.noteTopics.length} 個主題，按單元整理。` : `Browse ${s.noteTopics.length} topic notes, arranged by unit.`}</p>
+      <div class="btn-row no-print"><button class="btn pdf-btn" id="downloadPdf" type="button">${isZh() ? "下載全部筆記 PDF" : "Download all notes (PDF)"}</button><button class="btn mark" id="downloadNotes" type="button">${isZh() ? "選擇主題下載" : "Choose topics…"}</button></div>
     </section>
     ${legend()}
-    <div class="overview-heading"><div><h2>Topics</h2><p>Choose a topic to open its notes.</p></div><span>${s.topics.length} topics</span></div>
+    <div class="overview-heading"><div><h2>${isZh() ? "主題" : "Topics"}</h2><p>${isZh() ? "選擇主題開始閱讀。" : "Choose a topic to open its notes."}</p></div><span>${s.noteTopics.length} ${isZh() ? "個主題" : "topics"}</span></div>
     <div class="topic-cards">${topicCards}</div>
     ${s.commandTerms && s.commandTerms.length ? `<details class="command-terms no-print"><summary>IB command terms</summary><dl>${s.commandTerms.map(([k, v]) => `<div class="keyterm"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></details>` : ""}`;
 
     IB.qsa("#content a[data-t]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); go(s.id, a.dataset.t); }));
     IB.qs("#downloadNotes").onclick = () => openDownloadPicker(s, null);
+    IB.qs("#downloadPdf").onclick = (e) => exportPdf(e.currentTarget, s, s.noteTopics.slice(), `${s.baseName} notes`, true);
     IB.math(c);
     IB.animate(c);
   }
 
   function renderTopic(s, t) {
     const c = IB.qs("#content");
-    const idx = s.topics.indexOf(t);
-    const prev = s.topics[idx - 1], next = s.topics[idx + 1];
+    const list = s.noteTopics;
+    const idx = list.indexOf(t);
+    const prev = list[idx - 1], next = list[idx + 1];
     const sections = IB.topicSections(t, { notesOnly: true });
 
     c.innerHTML = `<div class="topic-banner" style="--c:${s.color}" data-reveal>
       <div class="topic-banner-body">
-        <div class="btn-row"><span class="eyebrow">${IB.esc(t.unit)}</span>${t.hl ? '<span class="ahl-badge">AHL</span>' : ""}<span class="lv-badge on-dark">${IB.levelOf(s.id)}</span>${IB.levelSwitch(s.id, { action: true })}</div>
+        <div class="btn-row"><span class="eyebrow">${IB.esc(t.unit)}</span>${t.hl ? '<span class="ahl-badge">HL</span>' : ""}<span class="lv-badge on-dark">${IB.levelOf(s.id)}</span>${IB.levelSwitch(s.id, { action: true })}</div>
         <h1><span class="code">${IB.esc(t.code)}</span>${IB.esc(t.title)}</h1>
         <p>${t.summary}</p>
       </div>
     </div>
     <div class="btn-row no-print topic-actions">
-      <button class="btn mark" id="downloadNotes" type="button">Download notes</button>
-      <button class="btn ${hlOn() ? "on" : ""}" id="hlBtn" aria-pressed="${hlOn()}">Highlights</button>
-      <button class="btn" id="printBtn">Print</button>
+      <button class="btn pdf-btn" id="downloadPdf" type="button">${isZh() ? "下載 PDF" : "Download PDF"}</button>
+      <button class="btn mark" id="downloadNotes" type="button">${isZh() ? "選擇主題下載" : "Choose topics…"}</button>
+      <button class="btn ${hlOn() ? "on" : ""}" id="hlBtn" aria-pressed="${hlOn()}">${isZh() ? "重點標示" : "Highlights"}</button>
+      <button class="btn" id="printBtn">${isZh() ? "列印" : "Print"}</button>
     </div>
     <details class="hl-legend no-print ${hlOn() ? "" : "hidden"}"><summary>Highlight key</summary>${IB.highlightKey()}</details>
     <nav class="jumpbar no-print" aria-label="Jump to section" style="--c:${s.color}">
       ${sections.map(([id, label]) => `<a href="#sec-${id}" class="jump ${id}">${label}</a>`).join("")}
     </nav>
-    <div class="topic-sections ${hlOn() ? "" : "hl-off"}" style="--c:${s.color}">${sections.map((x) => x[2]).join("")}</div>
+    <div class="topic-sections ${hlOn() ? "" : "hl-off"}" data-subject="${s.id}" style="--c:${s.color}">${sections.map((x) => x[2]).join("")}</div>
     <div class="btn-row no-print topic-pagination">
       ${prev ? `<a class="btn" href="#" data-t="${prev.id}">← ${IB.esc(prev.title)}</a>` : "<span></span>"}
       ${next ? `<a class="btn primary" href="#" data-t="${next.id}">${IB.esc(next.title)} →</a>` : ""}
@@ -331,10 +377,12 @@ IB.page = function () {
       e.preventDefault();
       const el = document.querySelector(a.getAttribute("href"));
       if (el && el.tagName === "DETAILS") el.open = true;
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 150, behavior: "smooth" });
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 24, behavior: "smooth" });
     }));
+    bindJumpbar(c);
     IB.qsa("a[data-t]", c).forEach((a) => (a.onclick = (e) => { e.preventDefault(); go(s.id, a.dataset.t); }));
     IB.qs("#downloadNotes").onclick = () => openDownloadPicker(s, t);
+    IB.qs("#downloadPdf").onclick = (e) => exportPdf(e.currentTarget, s, [t], t.title, false);
     IB.qs("#hlBtn").onclick = (e) => {
       const on = !hlOn();
       try { localStorage.setItem("ibrev:hl", on ? "1" : "0"); } catch (err) { /* ignore */ }
@@ -359,6 +407,29 @@ IB.page = function () {
     IB.animate(c);
     if (IB.scrollSpy) IB.scrollSpy(c);
     applySearch();
+  }
+
+  // The section chips stay reachable but tuck away while you scroll down, so nothing stays pinned over the notes.
+  let jumpScroll = null;
+  function bindJumpbar(root) {
+    if (jumpScroll) window.removeEventListener("scroll", jumpScroll);
+    jumpScroll = null;
+    const bar = IB.qs(".jumpbar", root);
+    if (!bar) return;
+    let lastY = window.scrollY, queued = false;
+    jumpScroll = () => {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(() => {
+        queued = false;
+        if (!bar.isConnected) return;
+        const y = window.scrollY, dy = y - lastY;
+        if (Math.abs(dy) < 6) return;
+        bar.classList.toggle("is-away", dy > 0 && y > 240);
+        lastY = y;
+      });
+    };
+    window.addEventListener("scroll", jumpScroll, { passive: true });
   }
 
   // Highlights "draw on" like a marker pen as each section scrolls into view.
