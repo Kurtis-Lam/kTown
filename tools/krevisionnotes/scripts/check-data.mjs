@@ -10,7 +10,7 @@ ctx.window = ctx;
 ctx.document = { addEventListener() {}, documentElement: { dataset: {} } };
 ctx.localStorage = { getItem: () => null, setItem() {} };
 vm.createContext(ctx);
-for (const f of ["app.js", "data/econ.js", "data/chem.js", "data/geo.js", "data/math.js", "data/bio.js", "data/engb.js", "data/chia.js", "data/econ-plus.js", "data/chem-plus.js", "data/geo-plus.js", "data/math-plus.js", "data/bio-plus.js", "data/engb-plus.js", "data/chia-plus.js", "data/econ-bank.js", "data/chem-bank.js", "data/geo-bank.js", "data/math-bank.js", "data/bio-bank.js", "data/engb-bank.js", "data/chia-bank.js", "data/phys.js", "data/phys2.js", "data/phys-bank.js", "data/econ-hl.js", "data/chem-hl.js", "data/math-hl.js", "data/bio-hl.js", "data/geo-hl.js", "data/hl-bank.js", "data/frameworks.js", "data/yue.js", "data/markdb.js", "marker.js", "generators.js", "bankbuild.js", "plot.js"]) {
+for (const f of ["app.js", "data/econ.js", "data/chem.js", "data/geo.js", "data/math.js", "data/bio.js", "data/engb.js", "data/chia.js", "data/econ-plus.js", "data/chem-plus.js", "data/geo-plus.js", "data/math-plus.js", "data/bio-plus.js", "data/engb-plus.js", "data/chia-plus.js", "data/econ-bank.js", "data/chem-bank.js", "data/geo-bank.js", "data/math-bank.js", "data/bio-bank.js", "data/engb-bank.js", "data/chia-bank.js", "data/phys.js", "data/phys2.js", "data/phys-bank.js", "data/econ-hl.js", "data/chem-hl.js", "data/math-hl.js", "data/bio-hl.js", "data/geo-hl.js", "data/hl-bank.js", "data/frameworks.js", "data/yue.js", "data/markdb.js", "marker.js", "generators.js", "bankbuild.js", "plot.js", "data/n-chia-p1.js", "data/n-chia-p2.js", "data/n-chia-p2b.js", "data/n-chia-dh.js", "data/n-engb-a.js", "data/n-engb-b.js", "data/n-math-a.js", "data/n-math-b.js", "data/n-phys-a.js", "data/n-chem-a.js", "data/n-chem-b.js", "data/n-econ-a.js", "data/n-econ-b.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), ctx, { filename: f });
 }
 const IB = ctx.IB;
@@ -41,9 +41,10 @@ for (const s of IB.subjectList()) {
 for (const s of IB.subjectList()) {
   if (!s.gameplan) errors.push(`${s.id}: no game plan`);
   for (const t of s.allTopics) {
-    if (!t.traps?.length) errors.push(`${t.id}: no traps`);
-    if (!(t.methods?.length || t.skills?.length)) errors.push(`${t.id}: no methods`);
-    if (!t.tips?.length) errors.push(`${t.id}: no exam tips`);
+    const keypointOnly = Boolean(t.paper || t.deep || /^chia-s\d+$/.test(t.id));
+    if (!keypointOnly && !t.traps?.length) errors.push(`${t.id}: no traps`);
+    if (!keypointOnly && !(t.methods?.length || t.skills?.length)) errors.push(`${t.id}: no methods`);
+    if (!keypointOnly && !t.tips?.length) errors.push(`${t.id}: no exam tips`);
     for (const d of t.diagrams || []) {
       const svg = IB.plot(d);
       if (/NaN|undefined/.test(svg)) errors.push(`${t.id}: diagram "${d.title}" has NaN/undefined`);
