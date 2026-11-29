@@ -54,7 +54,8 @@ h2.lg{font-size:17px;margin:14px 0 8px}
 .hl-key{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;margin:6px 0 12px}
 .hl-key>span:first-child{font-weight:700;margin-right:4px}
 /* highlights (as in the printed notes) */
-.hl{border-radius:3px;padding:0 2px;font-weight:700;white-space:nowrap}
+.hl{border-radius:3px;padding:0 2px;font-weight:700;white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.co p,.co li,.co strong,.co .sol{white-space:normal;overflow-wrap:anywhere}
 .hl-k{background:#C9EBCF}.hl-s{background:#FFEB7A}.hl-d{background:#C5E3FF}.hl-p{background:#F9C6DA}
 /* banners */
 .banner{display:flex;align-items:center;gap:18px;border-radius:14px;padding:14px 22px;margin:4px 0 14px;color:#fff;background:linear-gradient(115deg,#0F1B2D 0%,#2A3A58 100%);border-left:7px solid ${c}}
