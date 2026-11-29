@@ -78,8 +78,8 @@
   // Default reaction to a level change: redraw the current screen and say what changed.
   IB.onLevelChange = (sid, lv) => {
     const s = IB.subjects[sid];
-    const n = s.allTopics.filter((t) => t.hl).length;
-    if (IB.toast) IB.toast(lv === "HL" ? `${s.baseName} HL on: +${n} AHL note topics` : `${s.baseName} SL: AHL notes hidden`);
+    const n = s.allTopics.filter((t) => t.hl && !t.notesHidden).length;
+    if (IB.toast) IB.toast(lv === "HL" ? `${s.baseName} HL on: +${n} HL-only note topics` : `${s.baseName} SL: HL notes hidden`);
     const y = window.scrollY;
     Promise.resolve(IB.rerender ? IB.rerender() : IB.runPage && IB.runPage()).then(() => {
       IB.qsa(`[data-lvl-sid="${sid}"]`).forEach((b) => { b.classList.toggle("on", b.dataset.lv === lv); b.setAttribute("aria-pressed", b.dataset.lv === lv); });
@@ -110,6 +110,7 @@
     subject.allTopics.forEach((t) => prepTopic(subject, t));
     const level = () => IB.levelOf(subject.id);
     Object.defineProperty(subject, "topics", { configurable: true, get: () => (level() === "HL" ? subject.allTopics : subject.allTopics.filter((t) => !t.hl)) });
+    Object.defineProperty(subject, "noteTopics", { configurable: true, get: () => subject.topics.filter((t) => !t.notesHidden) });
     Object.defineProperty(subject, "name", { configurable: true, get: () => `${subject.baseName} ${level()}` });
     Object.defineProperty(subject, "short", { configurable: true, get: () => `${subject.baseShort} ${level()}` });
     Object.defineProperty(subject, "papers", {
@@ -1004,16 +1005,20 @@ Reply with only a JSON object: {"questions": [{"q": "...", "marks": 4, "type": "
 /* Shared document builders (notes & worksheet downloads). */
 // Colour-coded note sections, shared by the notes page and downloads.
 IB.CALLOUTS = [
+  ["keypoints", "Key points", "The must-know list"],
   ["formula", "Formulas", "Know or recognise"],
   ["method", "Methods", "Fastest route to marks"],
   ["trap", "Traps", "Where marks are lost"],
   ["example", "Examples", "Exam-layout solutions"],
+  ["practice", "Practice", "Try it, then check"],
   ["tip", "Tips", "How the markscheme thinks"],
   ["terms", "Terms", "Learn word-for-word"],
 ];
 IB.topicSections = function (t, opts = {}) {
   const out = [];
   const fold = !opts.static;
+  const zh = t.subject === "chia";
+  const L = (en, cn) => (zh ? cn : en);
   const sec = (id, kind, title, body, o = {}) => {
     const callout = kind !== "card";
     const cls = callout ? `callout ${kind}` : `card ${o.cls || ""}`;
@@ -1022,37 +1027,125 @@ IB.topicSections = function (t, opts = {}) {
     const n = o.n > 1 ? `<span class="fold-n">${o.n}</span>` : "";
     return `<details class="${cls} fold" id="sec-${id}" data-reveal${o.open ? " open" : ""}><summary class="${head}"><span class="fold-t">${title}</span>${n}<span class="fold-chev" aria-hidden="true"></span></summary><div class="fold-body">${body}</div></details>`;
   };
+  // Higher-level material is added on to the SL notes and labelled "HL"; it is hidden when the subject is set to SL.
+  const show = (x) => IB.showItem(t.subject, x);
+  const hlb = (x) => (x && x.hl ? ' <span class="ahl-badge" title="Higher level only">HL</span>' : "");
+  const hlc = (x) => (x && x.hl ? " is-hl" : "");
 
-  if (t.formulas && t.formulas.length) out.push(["formulas", "Formulas", sec("formulas", "formula", "Formulas", `<div class="formula-grid">${t.formulas.map((f) => `<div class="formula">${f}</div>`).join("")}</div>`, { open: true })]);
-  const ahl = (x) => (x.hl ? ' <span class="ahl-badge" title="Additional higher level">AHL</span>' : "");
-  const concepts = t.concepts.filter((x) => IB.showItem(t.subject, x));
-  if (t.paper) {
-    // Deep-dive notes (e.g. the Chinese A Paper 1 / Paper 2 files): every card is its own collapsible card, grouped under small headings.
+  // 1. Key points: the short list to know cold
+  const kps = (t.keypoints || []).map((k) => (typeof k === "string" ? { t: k } : k)).filter(show);
+  if (kps.length) out.push(["keypoints", L("Key points", "重點"), sec("keypoints", "keypoints", L("Key points", "重點"), `<ul class="kp-list">${kps.map((k) => `<li class="${k.hl ? "is-hl" : ""}">${k.t}${hlb(k)}</li>`).join("")}</ul>`, { n: kps.length, open: true })]);
+
+  // 2. Formulas: plain strings keep the compact grid; {n, f, w, hl} objects become a named list
+  const formulas = (t.formulas || []).filter(show);
+  if (formulas.length) {
+    const rich = formulas.some((f) => f && typeof f === "object");
+    const body = rich
+      ? `<div class="formula-list">${formulas.map((f) => { const o = typeof f === "string" ? { f } : f; return `<div class="frow${hlc(o)}">${o.n ? `<div class="f-n">${o.n}${hlb(o)}</div>` : ""}<div class="f-e">${o.f}</div>${o.w ? `<div class="f-w">${o.w}</div>` : ""}</div>`; }).join("")}</div>`
+      : `<div class="formula-grid">${formulas.map((f) => `<div class="formula">${f}</div>`).join("")}</div>`;
+    out.push(["formulas", L("Formulas", "公式"), sec("formulas", "formula", L("Formulas", "公式"), body, { n: formulas.length, open: true })]);
+  }
+
+  // 3. Concepts
+  const concepts = (t.concepts || []).filter(show);
+  if (t.paper || t.deep) {
+    // Deep-dive notes (the Chinese A Paper 1 / Paper 2 files, exam-paper guides): every card is its own collapsible card, grouped under small headings.
     let html = "", open = false;
     concepts.forEach((x) => {
       if (x.g || !open) { if (open) html += "</div>"; html += `<div class="dgroup">${x.g ? `<h3 class="group-title">${x.g}</h3>` : ""}`; open = true; }
       html += fold
-        ? `<details class="dcard${x.ex ? " example" : ""}"${x.open ? " open" : ""}><summary class="dcard-head"><h3>${x.h}</h3><span class="dchev" aria-hidden="true">▾</span></summary><div class="dcard-body">${x.b}</div></details>`
-        : `<section class="dcard${x.ex ? " example" : ""}"><h3 class="dcard-title">${x.h}</h3><div class="dcard-body">${x.b}</div></section>`;
+        ? `<details class="dcard${x.ex ? " example" : ""}${hlc(x)}"${x.open ? " open" : ""}><summary class="dcard-head"><h3>${x.h}${hlb(x)}</h3><span class="dchev" aria-hidden="true">▾</span></summary><div class="dcard-body">${x.b}</div></details>`
+        : `<section class="dcard${x.ex ? " example" : ""}${hlc(x)}"><h3 class="dcard-title">${x.h}${hlb(x)}</h3><div class="dcard-body">${x.b}</div></section>`;
     });
     if (open) html += "</div>";
-    out.push(["concepts", "Notes", `<div class="deep-notes" id="sec-concepts">${html}</div>`]);
-  } else
-  out.push(["concepts", "Concepts", sec("concepts", "card", "Key concepts", `${concepts.map((x) => `<div class="concept${x.hl ? " is-ahl" : ""}"><h3>${x.h}${ahl(x)}</h3>${x.b}</div>`).join("")}`, { cls: "concepts", open: true })]);
-  if (t.table) out.push(["table", "Compare", sec("table", "card", "Compare at a glance", `<div class="table-wrap"><table class="compare"><tr>${t.table.head.map((h) => `<th>${h}</th>`).join("")}</tr>${t.table.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${x}</td>` : `<th scope="row">${x}</th>`)).join("")}</tr>`).join("")}</table></div>`)]);
-  if (t.diagrams && t.diagrams.length && IB.plot) out.push(["diagrams", "Diagrams", sec("diagrams", "card", "Diagrams", `<div class="plot-grid">${t.diagrams.map(IB.plot).join("")}</div>`, { n: t.diagrams.length })]);
+    out.push(["concepts", L("Notes", "筆記"), `<div class="deep-notes" id="sec-concepts">${html}</div>`]);
+  } else if (concepts.length) {
+    out.push(["concepts", L("Concepts", "概念"), sec("concepts", "card", L("Key concepts", "核心概念"), concepts.map((x) => `<div class="concept${x.hl ? " is-ahl is-hl" : ""}"><h3>${x.h}${hlb(x)}</h3>${x.b}</div>`).join(""), { cls: "concepts", open: true, n: concepts.length })]);
+  }
+
+  // 4. Compare table, figures, graphs
+  if (t.table) out.push(["table", L("Compare", "對照"), sec("table", "card", L("Compare at a glance", "一覽對照"), `<div class="table-wrap"><table class="compare"><tr>${t.table.head.map((h) => `<th>${h}</th>`).join("")}</tr>${t.table.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${x}</td>` : `<th scope="row">${x}</th>`)).join("")}</tr>`).join("")}</table></div>`)]);
+  const figs = (t.figures || []).filter(show);
+  if (figs.length) out.push(["figures", L("Figures", "圖解"), sec("figures", "card", L("Figures", "圖解"), `<div class="fig-grid">${figs.map((f) => `<figure class="fig${hlc(f)}"><div class="fig-art">${f.svg}</div><figcaption><span class="fig-t">${f.title}</span>${hlb(f)}${f.cap ? `<span class="fig-cap">${f.cap}</span>` : ""}</figcaption></figure>`).join("")}</div>`, { n: figs.length, open: true, cls: "figures" })]);
+  const dias = (t.diagrams || []).filter(show);
+  if (dias.length && IB.plot) out.push(["diagrams", L("Graphs", "圖表"), sec("diagrams", "card", L("Graphs & diagrams", "圖表"), `<div class="plot-grid">${dias.map(IB.plot).join("")}</div>`, { n: dias.length, open: !!t.diagramsOpen })]);
+
+  // 5. Proofs and derivations: where the formulas come from
+  const proofs = (t.proofs || []).filter(show);
+  if (proofs.length) out.push(["proofs", L("Proofs", "推導"), sec("proofs", "card", L("Proofs & derivations", "推導與證明"), proofs.map((p) => (fold
+    ? `<details class="proof${hlc(p)}"><summary><span class="proof-t">${p.h}${hlb(p)}</span><span class="dchev" aria-hidden="true">▾</span></summary><div class="proof-body">${p.b}</div></details>`
+    : `<div class="proof${hlc(p)}"><h4 class="proof-t">${p.h}${hlb(p)}</h4><div class="proof-body">${p.b}</div></div>`)).join(""), { n: proofs.length, open: true, cls: "proofs" })]);
+
+  // 6. Methods, traps, worked examples, practice
   const methods = (t.methods || []).concat((t.skills || []).map((x) => `<strong>${x.h}:</strong> ${x.b}`));
-  if (methods.length) out.push(["methods", "Methods", sec("methods", "method", "Fastest methods", `<ol>${methods.map((m) => `<li>${m}</li>`).join("")}</ol>`, { n: methods.length, open: true })]);
-  if (t.traps && t.traps.length) out.push(["traps", "Traps", sec("traps", "trap", "Traps", `<ul>${t.traps.map((m) => `<li>${m}</li>`).join("")}</ul>`, { n: t.traps.length, open: true })]);
-  if (t.examples && t.examples.length) out.push(["examples", "Examples", sec("examples", "example", "Worked examples", t.examples.map((e, i) => `<div class="worked"><strong>Example ${i + 1}.</strong> ${e.q}${opts.static ? `<div class="sol"><strong>Solution:</strong> ${e.a}</div>` : `<details class="sol"><summary>Show solution</summary><div>${e.a}</div></details>`}</div>`).join(""), { n: t.examples.length, open: true })]);
+  if (methods.length) out.push(["methods", L("Methods", "方法"), sec("methods", "method", L("Fastest methods", "解題方法"), `<ol>${methods.map((m) => `<li>${m}</li>`).join("")}</ol>`, { n: methods.length, open: true })]);
+  if (t.traps && t.traps.length) out.push(["traps", L("Traps", "陷阱"), sec("traps", "trap", L("Traps", "常見陷阱"), `<ul>${t.traps.map((m) => `<li>${m}</li>`).join("")}</ul>`, { n: t.traps.length, open: true })]);
+  const exs = (t.examples || []).filter(show);
+  if (exs.length) out.push(["examples", L("Examples", "例題"), sec("examples", "example", L("Worked examples", "例題"), exs.map((e, i) => `<div class="worked${hlc(e)}"><strong>Example ${i + 1}.</strong>${hlb(e)} ${e.q}${opts.static ? `<div class="sol"><strong>Solution:</strong> ${e.a}</div>` : `<details class="sol"><summary>Show solution</summary><div>${e.a}</div></details>`}</div>`).join(""), { n: exs.length, open: true })]);
+  const prac = (t.practice || []).filter(show);
+  if (prac.length) out.push(["practice", L("Practice", "練習"), sec("practice", "practice", L("Practice questions", "練習題"), prac.map((p, i) => `<div class="worked practice${hlc(p)}"><strong>Q${i + 1}.</strong>${p.m ? ` <span class="pq-marks">[${p.m}]</span>` : ""}${hlb(p)} ${p.q}${opts.static ? `<div class="sol"><strong>Answer:</strong> ${p.a}</div>` : `<details class="sol"><summary>Show answer</summary><div>${p.a}</div></details>`}</div>`).join(""), { n: prac.length, open: true })]);
+
   const plans = opts.notesOnly ? "" : (IB.essayPlansHtml ? IB.essayPlansHtml(t) : "");
   if (plans) out.push(["plans", "Essays", sec("plans", "card", "Essay plans", plans, { cls: "plans" })]);
   const frames = opts.notesOnly ? [] : (IB.topicFrames ? IB.topicFrames(t) : t.frame || []);
   if (frames.length) out.push(["frame", "Frameworks", sec("frame", "card", `Answer frameworks`, `<div class="frame-grid">${frames.map((f) => `<div class="frame-card"><div class="frame-type">${f.type}</div><ol class="frame-steps">${f.steps.map((x) => `<li>${x}</li>`).join("")}</ol></div>`).join("")}</div>`, { cls: "frame-sec", n: frames.length })]);
-  if (t.tips && t.tips.length) out.push(["tips", "Tips", sec("tips", "tip", "Tips", `<ul>${t.tips.map((m) => `<li>${m}</li>`).join("")}</ul>`, { n: t.tips.length })]);
-  if (t.terms && t.terms.length) out.push(["terms", "Terms", sec("terms", "terms", "Key terms", `<div class="table-wrap"><table class="def-table"><thead><tr><th>Term</th><th>Definition</th></tr></thead><tbody>${t.terms.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join("")}</tbody></table></div>`, { n: t.terms.length })]);
+  if (t.tips && t.tips.length) out.push(["tips", L("Tips", "貼士"), sec("tips", "tip", L("Tips", "貼士"), `<ul>${t.tips.map((m) => `<li>${m}</li>`).join("")}</ul>`, { n: t.tips.length })]);
+  if (t.terms && t.terms.length) out.push(["terms", L("Terms", "詞彙"), sec("terms", "terms", L("Key terms", "關鍵詞"), `<div class="table-wrap"><table class="def-table"><thead><tr><th>${L("Term", "詞彙")}</th><th>${L("Definition", "解釋")}</th></tr></thead><tbody>${t.terms.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join("")}</tbody></table></div>`, { n: t.terms.length })]);
   return out;
 };
+
+// Notes layout: add or replace note pages, hide merged ones and set the display order.
+// Hidden topics stay in the data (their question banks and generators still work) but are not shown in the notes.
+IB.setNotes = function (sid, spec) {
+  const s = IB.subjects[sid];
+  if (!s) { if (window.console) console.warn("setNotes: unknown subject " + sid); return; }
+  const all = s.allTopics;
+  (spec.pages || []).forEach((p) => {
+    const cur = all.find((x) => x.id === p.id);
+    if (cur) { Object.assign(cur, p); cur.notesHidden = false; return; }
+    p.subject = sid;
+    p.questions = p.questions || [];
+    p.hl = !!p.hl;
+    const at = p.after ? all.findIndex((x) => x.id === p.after) : -1;
+    if (at >= 0) all.splice(at + 1, 0, p);
+    else all.push(p);
+  });
+  (spec.hide || []).forEach((id) => { const t = all.find((x) => x.id === id); if (t) t.notesHidden = true; });
+  if (spec.order) {
+    const rank = new Map(spec.order.map((id, i) => [id, i]));
+    const pos = new Map(all.map((t, i) => [t.id, i]));
+    all.sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e6 + pos.get(a.id)) - (rank.has(b.id) ? rank.get(b.id) : 1e6 + pos.get(b.id)));
+  }
+};
+
+// SVG helpers for hand-drawn note figures. Classes are styled in notes-v2.css:
+//   stroke .s  fill .f  tint .fl  surface .fs  text .t (.tb bold .ts small .tl large .tm middle .te end)
+//   colours .a(subject) .b .c .r .g(grey) .y .p .k   widths .w1 .w2 .w3   dashes .d .dd
+IB.fig = (function () {
+  let n = 0;
+  const heads = [["A", "f"], ["Aa", "f a"], ["Ab", "f b"], ["Ac", "f c"], ["Ar", "f r"], ["Ag", "f g"]];
+  const sp = (c) => (c ? " " + c : "");
+  const fillish = (c) => /(^|\s)(f|fl|fs)(\s|$)/.test(c || "");
+  const base = (c) => (fillish(c) ? String(c) : "s" + sp(c));
+  const svg = function (w, h, inner, label) {
+    const k = "fg" + ++n;
+    const defs = "<defs>" + heads.map(([id, c]) => `<marker id="${k}${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 Z" class="${c}"/></marker>`).join("") + "</defs>";
+    const body = String(inner).replace(/url\(#(A[a-z]?)\)/g, (m, id) => `url(#${k}${id})`);
+    return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img"${label ? ` aria-label="${String(label).replace(/"/g, "&quot;")}"` : ""}>${defs}${body}</svg>`;
+  };
+  svg.L = (x1, y1, x2, y2, c) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${base(c)}"/>`;
+  svg.A = (x1, y1, x2, y2, c, both) => {
+    const m = /(^|\s)([abcrg])(\s|$)/.exec(c || "");
+    const id = "A" + (m ? m[2] : "");
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${base(c)}" marker-end="url(#${id})"${both ? ` marker-start="url(#${id})"` : ""}/>`;
+  };
+  svg.T = (x, y, s, c) => `<text x="${x}" y="${y}" class="t${sp(c)}">${s}</text>`;
+  svg.P = (d, c) => `<path d="${d}" class="${base(c)}"/>`;
+  svg.C = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" class="${base(c)}"/>`;
+  svg.R = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${base(c)}"/>`;
+  svg.axes = (ox, oy, w, h, xl, yl, c) => svg.A(ox, oy, ox + w, oy, c || "w2") + svg.A(ox, oy, ox, oy - h, c || "w2") + (xl ? svg.T(ox + w, oy + 17, xl, "te") : "") + (yl ? svg.T(ox, oy - h - 8, yl, "tm") : "");
+  return svg;
+})();
 
 IB.topicHtml = function (t, opts = {}) {
   const s = IB.subjects[t.subject];
