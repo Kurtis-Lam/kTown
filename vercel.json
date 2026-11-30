@@ -9,7 +9,9 @@
     { "source": "/kcitethisforme.html", "destination": "/kcitethisforme/", "permanent": true },
     { "source": "/kauranotes", "destination": "/kauranotes/", "permanent": true },
     { "source": "/kcitethisforme", "destination": "/kcitethisforme/", "permanent": true },
-    { "source": "/krevisionnotes", "destination": "/krevisionnotes/", "permanent": true },
+    { "source": "/krevisiontown", "destination": "/krevisiontown/", "permanent": true },
+    { "source": "/krevisionnotes", "destination": "/krevisiontown/", "permanent": true },
+    { "source": "/krevisionnotes/:path*", "destination": "/krevisiontown/:path*", "permanent": true },
     { "source": "/credits", "destination": "/credits/", "permanent": true }
   ],
   "rewrites": [
