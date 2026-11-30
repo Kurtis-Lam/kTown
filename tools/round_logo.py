@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 LOGO_DIR = Path(__file__).resolve().parent.parent / "public" / "imgs" / "logos"
-NAMES = ["ktown", "krevisionnotes", "kauranotes", "kcitethisforme"]
+NAMES = ["ktown", "krevisiontown", "kauranotes", "kcitethisforme"]
 OUT_SIZE = 192
 RADIUS_RATIO = 0.225
 SUPERSAMPLE = 4
