@@ -29,13 +29,13 @@ Found a bug or have an idea but don't want to code it? Open an issue instead.
 | Path | What it is |
 |---|---|
 | `public/ktown/` | The kTown home page (launchpad, sign-in) |
-| `public/krevisionnotes/` | kRevisionNotes: IB notes, question bank, quizzes, mistakes notebook |
+| `public/krevisiontown/` | kRevisionTown: IB notes, question bank, quizzes, mistakes notebook |
 | `public/kauranotes/` | kAuraNotes: notes workspace |
 | `public/kcitethisforme/` | kCiteThisForMe: APA 7th citation generator |
 | `public/credits/` | Credits page |
 | `public/background.html` + `public/shell.js` | Shared animated background and footer, loaded on every page |
 | `api/openrouter.js` | Serverless proxy for the OpenRouter AI API |
-| `tools/krevisionnotes/` | Local server and data-checking scripts |
+| `tools/krevisiontown/` | Local server and data-checking scripts |
 
 ## Running locally
 
@@ -43,7 +43,7 @@ Requires Node.js 18+.
 
 ```bash
 npm install
-npm start        # serves kRevisionNotes at http://localhost:3000
+npm start        # serves kTown and kRevisionTown at http://localhost:3000
 npm run check    # validates question data and the marker
 ```
 
