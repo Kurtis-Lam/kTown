@@ -172,26 +172,45 @@ document.getElementById('logoutBtn').addEventListener('click', () => {
 });
 
 // ── auth state ──
+const avatarFor = (name) => `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=8b5cf6&color=fff`;
+
+function cacheUser(user) {
+    try {
+        if (user) {
+            localStorage.setItem('ktown:user', JSON.stringify({
+                name: user.displayName || 'User',
+                photo: user.photoURL || '',
+                email: user.email || ''
+            }));
+        } else {
+            localStorage.removeItem('ktown:user');
+        }
+    } catch (e) { /* storage unavailable */ }
+}
+
 onAuthStateChanged(auth, (user) => {
     currentUser = user;
     const guestControls = document.getElementById('guestControls');
     const userMenu = document.getElementById('userMenu');
     const heroWelcome = document.getElementById('heroWelcome');
 
+    cacheUser(user);
+    document.documentElement.classList.toggle('kt-signed-in', !!user);
+
     if (user) {
+        guestControls.style.display = 'none';
+        userMenu.style.display = 'flex';
+        const displayName = user.displayName || 'User';
+        document.getElementById('navUsername').innerText = displayName;
+        document.getElementById('navAvatar').src = user.photoURL || avatarFor(displayName);
+        heroWelcome.innerText = `Welcome back, ${displayName}`;
+
         setDoc(doc(db, "users", user.uid), {
             name: user.displayName || "Student",
             photo: user.photoURL || "",
             email: user.email || "",
             updatedAt: Date.now()
         }, { merge: true }).catch((error) => console.warn("Could not update shared kTown profile:", error));
-        guestControls.style.display = 'none';
-        userMenu.style.display = 'flex';
-        const displayName = user.displayName || 'User';
-        document.getElementById('navUsername').innerText = displayName;
-        document.getElementById('navAvatar').src = user.photoURL ||
-            `https://ui-avatars.com/api/?name=${displayName}&background=8b5cf6&color=fff`;
-        heroWelcome.innerText = `Welcome back, ${displayName}`;
     } else {
         guestControls.style.display = 'flex';
         userMenu.style.display = 'none';
@@ -243,8 +262,8 @@ document.getElementById('saveSettingsBtn').addEventListener('click', async () =>
         // refresh nav
         const displayName = currentUser.displayName || 'User';
         document.getElementById('navUsername').innerText = displayName;
-        document.getElementById('navAvatar').src = currentUser.photoURL ||
-            `https://ui-avatars.com/api/?name=${displayName}&background=8b5cf6&color=fff`;
+        document.getElementById('navAvatar').src = currentUser.photoURL || avatarFor(displayName);
+        cacheUser(currentUser);
         pendingAvatarUrl = null;
         window.closeModals();
     } catch (error) {
