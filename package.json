@@ -5,8 +5,8 @@
   },
   "name": "ktown",
   "scripts": {
-    "start": "node tools/krevisionnotes/server.mjs",
-    "check": "node tools/krevisionnotes/scripts/check-data.mjs",
+    "start": "node tools/krevisiontown/server.mjs",
+    "check": "node tools/krevisiontown/scripts/check-data.mjs",
     "obfuscate": "node public/obfuscate.js"
   }
 }
