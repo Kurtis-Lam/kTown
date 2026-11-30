@@ -5,6 +5,18 @@
 <link rel="preload" href="/nebula.css" as="style">
 <link rel="stylesheet" href="/nebula.css">
 <link rel="preload" href="/nebula.js" as="script">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js">
+<script>
+(function () {
+    try { if (JSON.parse(localStorage.getItem("ktown:user") || "null")) document.documentElement.classList.add("kt-signed-in"); } catch (e) {}
+})();
+</script>
+<style>
+    .kt-signed-in #guestControls { display: none !important; }
+    .kt-signed-in #userMenu { display: flex !important; }
+</style>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>kTown — Home</title>
@@ -58,10 +70,10 @@
         </div>
 
         <section class="dashboard-grid">
-            <a href="/krevisionnotes/index.html" class="app-card app-card-featured">
+            <a href="/krevisiontown/index.html" class="app-card app-card-featured">
                 <div class="card-top">
                     <div class="card-icon-wrapper revision-icon">
-                        <img class="app-logo" src="/imgs/logos/krevisionnotes.png?v=5" alt="kRevisionNotes logo" width="56" height="56" decoding="async" loading="lazy" />
+                        <img class="app-logo" src="/imgs/logos/krevisiontown.png?v=5" alt="kRevisionTown logo" width="56" height="56" decoding="async" loading="lazy" />
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span class="card-tag">Core App</span>
@@ -71,7 +83,7 @@
                     </div>
                 </div>
                 <div class="card-content">
-                    <h3>kRevisionNotes</h3>
+                    <h3>kRevisionTown</h3>
                     <p>Your IB revision hub. Topic notes, an exam-style question bank, quizzes, mock papers and a mistakes notebook for every subject, at SL and HL.</p>
                 </div>
             </a>
@@ -169,6 +181,19 @@
 
     <!-- ─── TOAST CONTAINER ─── -->
     <div id="toastContainer"></div>
+
+    <script>
+    (function () {
+        try {
+            var u = JSON.parse(localStorage.getItem("ktown:user") || "null");
+            if (!u) return;
+            var name = u.name || "User";
+            document.getElementById("navUsername").textContent = name;
+            document.getElementById("navAvatar").src = u.photo || "https://ui-avatars.com/api/?name=" + encodeURIComponent(name) + "&background=8b5cf6&color=fff";
+            document.getElementById("heroWelcome").textContent = "Welcome back, " + name;
+        } catch (e) {}
+    })();
+    </script>
 
     <!-- ─── FIREBASE + LOGIC ─── -->
     <script type="module" src="/ktown/js/app.js"></script>
