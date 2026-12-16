@@ -8,3 +8,4 @@ Do these in every change, without being asked:
 4. If anything in `public/krevisiontown/js/` changed, run `npm run check` and fix any failures. The release is not published if it fails.
 5. Never commit API keys, credentials or `.env` files.
 6. Include `VERSION.txt` and `CHANGELOG.md` in the files you return and in the git commands.
+7. Pushing to `main` or `master` deploys the live site to Firebase (hosting and Firestore rules) and Vercel through `.github/workflows/deploy.yml`. Only give push commands for changes that are ready to go live.
